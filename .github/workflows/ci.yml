@@ -1,0 +1,48 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check Dockerfiles and build script
+        run: |
+          bash -n dockerfiles/clis/optimum-cli/0.0.3/build.sh
+          for recipe in dockerfiles/*/*/*/; do
+            test -f "${recipe}pixi.toml"
+            test -f "${recipe}pixi.lock"
+            docker buildx build --check --platform linux/amd64 -f "${recipe}Dockerfile" .
+          done
+
+      - name: Build and smoke-test the Python base
+        run: |
+          docker buildx build --builder default --platform linux/amd64 --load \
+            -f dockerfiles/bases/python/3.13/Dockerfile \
+            -t ghcr.io/nekomeowww/oci-ml-python:3.13 .
+          docker run --rm ghcr.io/nekomeowww/oci-ml-python:3.13 \
+            pixi run --locked python -c 'import pip, ssl, sys; assert sys.version_info[:2] == (3, 13)'
+
+      - name: Check all Pixi manifests against their locks
+        run: |
+          docker run --rm -v "$PWD/dockerfiles:/recipes:ro" \
+            ghcr.io/nekomeowww/oci-ml-python:3.13 bash -ec '
+              for manifest in /recipes/*/*/*/pixi.toml; do
+                echo "$manifest"
+                pixi list --locked --no-install --explicit --manifest-path "$manifest"
+              done
+            '
+
+      - name: Build Modal on the local Python base and import the SDK
+        run: |
+          docker buildx build --builder default --platform linux/amd64 --load \
+            -f dockerfiles/clis/modal/1.5.4/Dockerfile -t oci-ml-modal:smoke .
+          docker run --rm oci-ml-modal:smoke python -c 'import modal; assert modal.__version__ == "1.5.4"'

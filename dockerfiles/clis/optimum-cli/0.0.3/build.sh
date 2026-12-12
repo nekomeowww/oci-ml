@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -euo pipefail
 
 docker buildx build --platform linux/amd64 . -f dockerfiles/bases/python/3.13/Dockerfile --load -t ghcr.io/nekomeowww/oci-ml-python:3.13
 docker buildx build --platform linux/amd64 . -f dockerfiles/bases/nvidia-cuda/py3.13-cu13.0/Dockerfile --load -t ghcr.io/nekomeowww/oci-ml-nvidia-cuda:py3.13-13.0
